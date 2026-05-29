@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Blackjack Дуель</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --felt:       #0d3b1e;
+  --felt2:      #145228;
+  --gold:       #d4a843;
+  --gold-light: #f0c860;
+  --cream:      #f5ead8;
+  --red:        #c0392b;
+  --green:      #27ae60;
+  --blue:       #2471a3;
+  --purple:     #6c3483;
+  --radius:     12px;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:var(--felt);font-family:'DM Mono',monospace;color:var(--cream);user-select:none}
+#app{height:100vh;display:flex;flex-direction:column;max-width:480px;margin:0 auto;position:relative;overflow:hidden}
+
+/* ── TOP BAR ── */
+.topbar{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:rgba(0,0,0,.3);border-bottom:1px solid rgba(212,168,67,.25);z-index:10;flex-shrink:0}
+.logo{font-family:'Playfair Display',serif;font-size:18px;font-weight:900;color:var(--gold);letter-spacing:.04em}
+.logo span{color:var(--cream)}
+.balances{display:flex;gap:8px}
+.bal-pill{background:rgba(212,168,67,.12);border:1px solid rgba(212,168,67,.3);border-radius:20px;padding:3px 10px;font-size:11px;color:var(--gold-light);white-space:nowrap}
+.bal-pill.me{border-color:var(--gold);background:rgba(212,168,67,.2)}
+
+/* ── NOTIFICATIONS ── */
+#notif{position:absolute;top:46px;left:0;right:0;z-index:50;pointer-events:none;padding:0 12px}
+.notif-msg{background:rgba(0,0,0,.75);backdrop-filter:blur(6px);border:1px solid rgba(212,168,67,.3);border-radius:8px;padding:6px 12px;font-size:12px;color:var(--gold-light);text-align:center;margin-bottom:4px;animation:slideIn .25s ease-out}
+@keyframes slideIn{from{transform:translateY(-10px);opacity:0}to{transform:translateY(0);opacity:1}}
+
+/* ── MAIN ── */
+.main{flex:1;overflow:hidden;display:flex;flex-direction:column;gap:6px;padding:8px 10px;position:relative;z-index:1}
+
+/* ── ZONES ── */
+.zone{background:rgba(0,0,0,.18);border:1px solid rgba(212,168,67,.18);border-radius:var(--radius);padding:8px 10px;position:relative;flex-shrink:0}
+.zone.mine{border-color:rgba(212,168,67,.45);background:rgba(212,168,67,.06)}
+.zone-label{font-size:9px;letter-spacing:.15em;text-transform:uppercase;color:rgba(212,168,67,.45);margin-bottom:6px}
+.zone-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.player-name{font-size:12px;font-weight:500;color:var(--gold-light)}
+.player-name .you{font-size:10px;color:rgba(212,168,67,.5);margin-left:4px}
+.score-badge{background:rgba(0,0,0,.4);border:1px solid rgba(212,168,67,.3);border-radius:6px;padding:1px 8px;font-size:12px;color:var(--gold-light)}
+.score-badge.bust{color:var(--red);border-color:var(--red)}
+.score-badge.bj{color:#2ecc71;border-color:#2ecc71}
+
+/* ── TURN INDICATOR ── */
+.turn-dot{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.2);display:inline-block;margin-right:6px;transition:background .3s}
+.turn-dot.active{background:#2ecc71;box-shadow:0 0 8px rgba(46,204,113,.8);animation:pulse 1s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+/* ── CARDS ── */
+.cards{display:flex;flex-wrap:wrap;gap:5px;align-items:flex-end;min-height:66px}
+.card{width:44px;height:64px;background:#fff;border-radius:5px;border:1px solid rgba(0,0,0,.12);display:flex;flex-direction:column;justify-content:space-between;padding:2px 3px;font-family:'Playfair Display',serif;font-weight:700;font-size:14px;box-shadow:1px 2px 6px rgba(0,0,0,.5);animation:dealIn .2s cubic-bezier(.34,1.56,.64,1) both;flex-shrink:0}
+@keyframes dealIn{from{transform:scale(.5) translateY(-20px) rotate(-6deg);opacity:0}to{transform:scale(1);opacity:1}}
+.card.red{color:#c0392b}.card.black{color:#1a1a1a}
+.card .ct{font-size:10px;line-height:1.1}.card .cs{font-size:18px;text-align:center;line-height:1}.card .cb{font-size:10px;line-height:1.1;transform:rotate(180deg)}
+.card.face-down{background:repeating-linear-gradient(135deg,#1a3a7a 0 4px,#2255b0 4px 8px);border:1px solid #3366cc;position:relative}
+.card.face-down::after{content:'🂠';font-size:32px;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%)}
+
+/* ── DEALER ── */
+.dealer-zone{background:rgba(0,0,50,.25);border-color:rgba(100,130,255,.2)}
+.dealer-zone .zone-label{color:rgba(150,170,255,.5)}
+.dealer-zone .score-badge{border-color:rgba(100,130,255,.3);color:rgba(200,210,255,.8)}
+
+/* ── BOTTOM ── */
+.bottom{flex-shrink:0;background:rgba(0,0,0,.35);border-top:1px solid rgba(212,168,67,.2);padding:8px 10px 10px;z-index:10}
+
+/* WAITING */
+#phase-waiting{text-align:center;padding:12px 0}
+#phase-waiting .wait-title{font-family:'Playfair Display',serif;font-size:18px;color:var(--gold);margin-bottom:6px}
+#phase-waiting .room-code{font-size:28px;font-weight:700;letter-spacing:.2em;color:var(--cream);background:rgba(212,168,67,.1);border:1px solid rgba(212,168,67,.3);border-radius:10px;padding:6px 20px;display:inline-block;margin:6px 0}
+#phase-waiting .wait-hint{font-size:11px;color:rgba(245,234,216,.4);margin-top:4px}
+
+/* BETTING */
+#phase-betting{display:flex;flex-direction:column;gap:8px}
+.chips-row{display:flex;gap:6px;justify-content:center}
+.chip{width:46px;height:46px;border-radius:50%;font-size:11px;font-weight:500;cursor:pointer;border:3px dashed rgba(255,255,255,.5);display:flex;align-items:center;justify-content:center;color:#fff;transition:transform .12s,box-shadow .12s;box-shadow:0 3px 8px rgba(0,0,0,.4);font-family:'DM Mono',monospace;position:relative}
+.chip::after{content:'';position:absolute;inset:4px;border-radius:50%;border:1px dashed rgba(255,255,255,.3)}
+.chip:active{transform:scale(.9)}.chip:hover{transform:scale(1.1)}
+.chip.c5{background:radial-gradient(circle at 35% 35%,#e74c3c,#96271b)}
+.chip.c10{background:radial-gradient(circle at 35% 35%,#3498db,#1a5276)}
+.chip.c25{background:radial-gradient(circle at 35% 35%,#2ecc71,#1a6635)}
+.chip.c50{background:radial-gradient(circle at 35% 35%,#9b59b6,#4a235a)}
+.chip.c100{background:radial-gradient(circle at 35% 35%,#555,#1a1a2e);border-color:var(--gold)}
+.bet-info{display:flex;justify-content:space-between;align-items:center}
+.bet-label{font-size:11px;color:rgba(245,234,216,.4);letter-spacing:.05em}
+.bet-val{font-family:'Playfair Display',serif;font-size:20px;color:var(--gold-light)}
+.btn-clear{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);border-radius:7px;padding:4px 10px;color:rgba(245,234,216,.5);font-size:11px;cursor:pointer;font-family:'DM Mono',monospace}
+.btn-confirm{width:100%;padding:12px;border-radius:10px;background:linear-gradient(135deg,#1e8449,#27ae60);color:#fff;font-family:'Playfair Display',serif;font-size:16px;font-weight:700;border:none;cursor:pointer;transition:transform .1s,opacity .1s}
+.btn-confirm:disabled{opacity:.3;cursor:default}
+.btn-confirm:active{transform:scale(.97)}
+.waiting-bet{text-align:center;font-size:12px;color:rgba(245,234,216,.4);padding:4px}
+
+/* PLAY */
+#phase-play{display:flex;gap:6px;flex-wrap:wrap}
+.btn-play{flex:1;min-width:calc(50% - 3px);padding:12px 4px;border-radius:10px;font-family:'Playfair Display',serif;font-size:14px;font-weight:700;border:none;cursor:pointer;transition:transform .1s}
+.btn-play:active{transform:scale(.96)}.btn-play:disabled{opacity:.3;cursor:default}
+.btn-hit{background:linear-gradient(135deg,#b7950b,var(--gold));color:#1a1a1a}
+.btn-stand{background:linear-gradient(135deg,#96271b,var(--red));color:#fff}
+.btn-double{background:linear-gradient(135deg,#154360,var(--blue));color:#fff;flex-basis:100%}
+.your-turn-banner{background:rgba(46,204,113,.15);border:1px solid rgba(46,204,113,.4);border-radius:8px;padding:6px;text-align:center;font-size:12px;color:#2ecc71;animation:pulse 1s infinite}
+
+/* RESULT */
+#phase-result{display:flex;flex-direction:column;gap:8px;align-items:center}
+.result-msg{font-family:'Playfair Display',serif;font-size:18px;font-weight:900;text-align:center;animation:popIn .3s cubic-bezier(.34,1.56,.64,1)}
+@keyframes popIn{from{transform:scale(.5);opacity:0}to{transform:scale(1);opacity:1}}
+.result-msg.win{color:#2ecc71;text-shadow:0 0 20px rgba(46,204,113,.5)}
+.result-msg.lose{color:var(--red)}.result-msg.push{color:var(--gold-light)}
+.btn-next{padding:11px 32px;border-radius:10px;background:linear-gradient(135deg,#1e8449,#27ae60);color:#fff;font-family:'Playfair Display',serif;font-size:15px;font-weight:700;border:none;cursor:pointer}
+
+/* GAME OVER */
+#phase-gameover{text-align:center;padding:10px 0}
+.go-title{font-family:'Playfair Display',serif;font-size:22px;font-weight:900;margin-bottom:6px}
+.go-title.win{color:var(--gold);text-shadow:0 0 30px rgba(212,168,67,.7)}
+.go-title.lose{color:var(--red)}
+.go-sub{font-size:12px;color:rgba(245,234,216,.5)}
+
+/* OPPONENT DONE banner */
+.opp-done{background:rgba(255,200,50,.1);border:1px solid rgba(255,200,50,.3);border-radius:8px;padding:5px 10px;font-size:11px;color:rgba(255,200,50,.8);text-align:center}
+
+/* hide util */
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- TOP BAR -->
+  <div class="topbar">
+    <div class="logo">Black<span>Jack</span> ⚔️</div>
+    <div class="balances">
+      <div class="bal-pill me" id="my-balance">💰 $1000</div>
+      <div class="bal-pill" id="opp-balance">👤 $1000</div>
+    </div>
+  </div>
+
+  <!-- NOTIFICATIONS -->
+  <div id="notif"></div>
+
+  <!-- MAIN TABLE -->
+  <div class="main" id="main-table">
+
+    <!-- Opponent cards -->
+    <div class="zone" id="zone-opp">
+      <div class="zone-header">
+        <div class="player-name"><span class="turn-dot" id="dot-opp"></span><span id="opp-name">Суперник</span></div>
+        <div class="score-badge" id="opp-score">0</div>
+      </div>
+      <div class="cards" id="opp-cards"></div>
+    </div>
+
+    <!-- Dealer -->
+    <div class="zone dealer-zone" id="zone-dealer">
+      <div class="zone-header">
+        <div class="zone-label" style="margin:0">🤖 Дилер</div>
+        <div class="score-badge" id="dealer-score">?</div>
+      </div>
+      <div class="cards" id="dealer-cards"></div>
+    </div>
+
+    <!-- My cards -->
+    <div class="zone mine" id="zone-me">
+      <div class="zone-header">
+        <div class="player-name"><span class="turn-dot" id="dot-me"></span><span id="my-name">Ви</span><span class="you">(ви)</span></div>
+        <div class="score-badge" id="my-score">0</div>
+      </div>
+      <div class="cards" id="my-cards"></div>
+    </div>
+
+  </div>
+
+  <!-- BOTTOM CONTROLS -->
+  <div class="bottom">
+
+    <!-- WAITING FOR OPPONENT -->
+    <div id="phase-waiting">
+      <div class="wait-title">⏳ Очікування суперника</div>
+      <div class="room-code" id="room-code-display">------</div>
+      <div class="wait-hint">Надішли цей код другу → /join КОД</div>
+    </div>
+
+    <!-- BETTING -->
+    <div id="phase-betting" class="hidden">
+      <div class="chips-row">
+        <div class="chip c5"   onclick="addBet(5)">$5</div>
+        <div class="chip c10"  onclick="addBet(10)">$10</div>
+        <div class="chip c25"  onclick="addBet(25)">$25</div>
+        <div class="chip c50"  onclick="addBet(50)">$50</div>
+        <div class="chip c100" onclick="addBet(100)">$100</div>
+      </div>
+      <div class="bet-info">
+        <div><div class="bet-label">СТАВКА</div><div class="bet-val">$<span id="bet-display">0</span></div></div>
+        <button class="btn-clear" onclick="clearBet()">✕ Скасувати</button>
+      </div>
+      <button class="btn-confirm" id="btn-confirm" onclick="confirmBet()" disabled>Підтвердити ставку</button>
+      <div class="waiting-bet hidden" id="bet-waiting">⏳ Чекаємо ставку суперника...</div>
+    </div>
+
+    <!-- PLAYING -->
+    <div id="phase-play" class="hidden">
+      <div class="your-turn-banner hidden" id="your-turn-banner">⚡ Ваш хід!</div>
+      <div class="opp-done hidden" id="opp-done-banner">✅ Суперник завершив хід</div>
+      <button class="btn-play btn-hit"    id="btn-hit"    onclick="sendAction('hit')"    disabled>Ще карту</button>
+      <button class="btn-play btn-stand"  id="btn-stand"  onclick="sendAction('stand')"  disabled>Стоп</button>
+      <button class="btn-play btn-double" id="btn-double" onclick="sendAction('double')" disabled>Подвоїти ×2</button>
+    </div>
+
+    <!-- RESULT -->
+    <div id="phase-result" class="hidden">
+      <div class="result-msg" id="result-msg"></div>
+      <button class="btn-next" onclick="sendAction('new_round')">Новий раунд ▶</button>
+    </div>
+
+    <!-- GAME OVER -->
+    <div id="phase-gameover" class="hidden">
+      <div class="go-title" id="go-title">🏆</div>
+      <div class="go-sub" id="go-sub"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ── Telegram init ─────────────────────────────────────────────────────────
+const tg = window.Telegram?.WebApp;
+if(tg){ tg.ready(); tg.expand(); tg.setHeaderColor('#0d3b1e'); tg.setBackgroundColor('#0d3b1e'); }
+
+// ── Params from URL ───────────────────────────────────────────────────────
+const params  = new URLSearchParams(location.search);
+const ROOM_ID = params.get('room') || '';
+const TG_ID   = params.get('tg_id') || String(tg?.initDataUnsafe?.user?.id || 'unknown');
+const WS_HOST = location.hostname === 'localhost'
+  ? 'ws://localhost:8000'
+  : `wss://${location.hostname}`;
+
+document.getElementById('room-code-display').textContent = ROOM_ID || '------';
+
+// ── State ─────────────────────────────────────────────────────────────────
+let mySlot = null, state = null, myBet = 0, betConfirmed = false;
+let ws;
+
+// ── WebSocket ─────────────────────────────────────────────────────────────
+function connect(){
+  ws = new WebSocket(`${WS_HOST}/ws/${ROOM_ID}/${TG_ID}`);
+  ws.onmessage = e => handleMsg(JSON.parse(e.data));
+  ws.onclose   = () => setTimeout(connect, 2000);
+  ws.onerror   = () => ws.close();
+}
+if(ROOM_ID) connect();
+
+function sendAction(action, extra={}){
+  if(ws?.readyState === 1) ws.send(JSON.stringify({action, ...extra}));
+}
+
+// ── Message handler ───────────────────────────────────────────────────────
+function handleMsg(msg){
+  if(msg.type === 'state'){
+    mySlot = msg.viewer_slot;
+    state  = msg;
+    render(msg);
+  } else if(msg.type === 'notify'){
+    showNotif(msg.msg);
+  } else if(msg.type === 'game_over'){
+    showGameOver(msg);
+  } else if(msg.type === 'error'){
+    showNotif('❌ ' + msg.msg);
+  }
+}
+
+// ── Render ────────────────────────────────────────────────────────────────
+const RED_S = new Set(['♥','♦']);
+
+function makeCardEl(c, faceDown=false){
+  const el = document.createElement('div');
+  el.className = 'card ' + (faceDown ? 'face-down' : (RED_S.has(c.s) ? 'red' : 'black'));
+  if(!faceDown && c.r !== '?'){
+    el.innerHTML = `<div class="ct">${c.r}<br><small>${c.s}</small></div>
+                    <div class="cs">${c.s}</div>
+                    <div class="cb">${c.r}<br><small>${c.s}</small></div>`;
+  }
+  return el;
+}
+
+function renderCards(containerId, hand, hideSecond=false){
+  const el = document.getElementById(containerId);
+  el.innerHTML = '';
+  (hand||[]).forEach((c,i) => {
+    const down = hideSecond && i===1;
+    const card = makeCardEl(c, down || c.r==='?');
+    card.style.animationDelay = (i*0.06)+'s';
+    el.appendChild(card);
+  });
+}
+
+function setScore(id, val, hand){
+  const el = document.getElementById(id);
+  el.textContent = val;
+  el.className = 'score-badge' + (val>21?' bust':val===21?' bj':'');
+}
+
+function render(s){
+  const otherSlot = mySlot === '1' ? '2' : '1';
+  const me  = s.players[mySlot];
+  const opp = s.players[otherSlot];
+  const dl  = s.dealer;
+
+  // names & balances
+  if(me)  { document.getElementById('my-name').textContent = me.name; document.getElementById('my-balance').textContent  = `💰 $${me.balance}`; }
+  if(opp) { document.getElementById('opp-name').textContent = opp.name; document.getElementById('opp-balance').textContent = `👤 $${opp.balance}`; }
+
+  // cards
+  renderCards('my-cards',    me?.hand  || []);
+  renderCards('opp-cards',   opp?.hand || []);
+  renderCards('dealer-cards', dl?.hand || [], s.phase !== 'result' && s.phase !== 'dealer_turn');
+
+  // scores
+  if(me)  setScore('my-score',     me.total  || 0);
+  if(opp) setScore('opp-score',    opp.total || 0);
+  const dTotal = dl?.total || 0;
+  document.getElementById('dealer-score').textContent = (s.phase==='result'||s.phase==='dealer_turn') ? dTotal : '?';
+
+  // turn dots
+  const myTurn  = s.phase === `player${mySlot}_turn`;
+  const oppTurn = s.phase === `player${otherSlot}_turn`;
+  document.getElementById('dot-me').className  = 'turn-dot' + (myTurn  ? ' active' : '');
+  document.getElementById('dot-opp').className = 'turn-dot' + (oppTurn ? ' active' : '');
+
+  // phases
+  setPhase(s.phase, myTurn, me, opp);
+}
+
+function setPhase(phase, myTurn, me, opp){
+  hide('phase-waiting','phase-betting','phase-play','phase-result','phase-gameover');
+
+  if(phase === 'waiting'){
+    show('phase-waiting');
+  }
+  else if(phase === 'betting'){
+    show('phase-betting');
+    if(betConfirmed){
+      hide('chips-row-el','bet-info-el');
+      document.getElementById('btn-confirm').classList.add('hidden');
+      document.getElementById('bet-waiting').classList.remove('hidden');
+    } else {
+      document.getElementById('bet-waiting').classList.add('hidden');
+    }
+  }
+  else if(phase === 'player1_turn' || phase === 'player2_turn'){
+    show('phase-play');
+    document.getElementById('your-turn-banner').classList.toggle('hidden', !myTurn);
+    document.getElementById('opp-done-banner').classList.toggle('hidden', myTurn || !opp?.done);
+    const canAct = myTurn;
+    document.getElementById('btn-hit').disabled    = !canAct;
+    document.getElementById('btn-stand').disabled  = !canAct;
+    const canDouble = canAct && me && me.balance >= me.bet;
+    document.getElementById('btn-double').disabled = !canDouble;
+    document.getElementById('btn-double').classList.toggle('hidden', !canDouble);
+  }
+  else if(phase === 'dealer_turn'){
+    show('phase-play');
+    document.getElementById('your-turn-banner').classList.add('hidden');
+    document.getElementById('opp-done-banner').classList.add('hidden');
+    document.getElementById('btn-hit').disabled   = true;
+    document.getElementById('btn-stand').disabled = true;
+    document.getElementById('btn-double').disabled= true;
+  }
+  else if(phase === 'result'){
+    show('phase-result');
+    betConfirmed = false;
+    myBet = 0;
+    document.getElementById('bet-display').textContent = '0';
+    document.getElementById('btn-confirm').disabled = true;
+    document.getElementById('bet-waiting').classList.add('hidden');
+    // figure out result for me
+    if(state && me && opp){
+      const s = state;
+      const otherSlot = mySlot==='1'?'2':'1';
+      const meP = s.players[mySlot];
+      const opP = s.players[otherSlot];
+      const dv  = s.dealer?.total || 0;
+      const mv  = meP?.total || 0;
+      const ov  = opP?.total || 0;
+      let cls='push', txt='🤝 Нічия';
+      const meBeatDealer  = mv<=21 && (dv>21||mv>dv);
+      const oppBeatDealer = ov<=21 && (dv>21||ov>dv);
+      if(meBeatDealer && oppBeatDealer){
+        if(mv>ov){cls='win';txt='⚔️ Ви виграли дуель! Банк ваш 🏆';}
+        else if(ov>mv){cls='lose';txt='⚔️ Суперник виграв дуель 😔';}
+        else{cls='push';txt='🤝 Нічия у дуелі';}
+      } else if(mv>21){
+        cls='lose';txt='💀 Перебір!';
+      } else if(meBeatDealer){
+        cls='win';txt='✅ Ви перемогли дилера!';
+      } else if(dv>21){
+        cls='win';txt='💥 Дилер перебрав!';
+      } else {
+        cls='lose';txt='❌ Програш';
+      }
+      const rm = document.getElementById('result-msg');
+      rm.textContent = txt;
+      rm.className = 'result-msg ' + cls;
+    }
+    haptic(document.getElementById('result-msg').className.includes('win')?'success':'error');
+  }
+}
+
+function showGameOver(msg){
+  hide('phase-waiting','phase-betting','phase-play','phase-result');
+  show('phase-gameover');
+  const isWinner = (msg.winner_slot === mySlot);
+  const t = document.getElementById('go-title');
+  t.textContent = isWinner ? '🏆 Ви виграли гру!' : '💀 Ви програли гру';
+  t.className = 'go-title ' + (isWinner?'win':'lose');
+  document.getElementById('go-sub').textContent = msg.msg;
+  haptic(isWinner?'success':'error');
+}
+
+// ── Betting ───────────────────────────────────────────────────────────────
+function addBet(amt){
+  if(betConfirmed) return;
+  const me = state?.players?.[mySlot];
+  const maxAdd = (me?.balance||0) - myBet;
+  if(maxAdd<=0) return;
+  myBet += Math.min(amt, maxAdd);
+  document.getElementById('bet-display').textContent = myBet;
+  document.getElementById('btn-confirm').disabled = myBet<=0;
+  haptic('selection');
+}
+function clearBet(){
+  if(betConfirmed) return;
+  myBet=0;
+  document.getElementById('bet-display').textContent=0;
+  document.getElementById('btn-confirm').disabled=true;
+}
+function confirmBet(){
+  if(myBet<=0||betConfirmed) return;
+  betConfirmed=true;
+  sendAction('bet',{amount:myBet});
+  document.getElementById('btn-confirm').disabled=true;
+  document.getElementById('btn-confirm').textContent='✅ Ставку зроблено';
+  document.getElementById('bet-waiting').classList.remove('hidden');
+  haptic('medium');
+}
+
+// ── Notifications ─────────────────────────────────────────────────────────
+const notifQ = [];
+let notifRunning = false;
+function showNotif(msg){
+  notifQ.push(msg);
+  if(!notifRunning) drainNotif();
+}
+function drainNotif(){
+  if(!notifQ.length){notifRunning=false;return;}
+  notifRunning=true;
+  const el=document.createElement('div');
+  el.className='notif-msg';
+  el.textContent=notifQ.shift();
+  document.getElementById('notif').appendChild(el);
+  setTimeout(()=>{el.remove();drainNotif();},2200);
+}
+
+// ── Haptic ────────────────────────────────────────────────────────────────
+function haptic(type){
+  if(!tg?.HapticFeedback) return;
+  if(type==='success'||type==='error'||type==='warning') tg.HapticFeedback.notificationOccurred(type);
+  else if(type==='selection') tg.HapticFeedback.selectionChanged();
+  else tg.HapticFeedback.impactOccurred(type||'light');
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────
+function show(...ids){ ids.forEach(id=>{ const el=document.getElementById(id); if(el) el.classList.remove('hidden'); }); }
+function hide(...ids){ ids.forEach(id=>{ const el=document.getElementById(id); if(el) el.classList.add('hidden'); }); }
+</script>
+</body>
+</html>
